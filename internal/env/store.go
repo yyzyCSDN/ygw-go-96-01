@@ -33,8 +33,16 @@ func NewStore() *Store {
 }
 
 func (s *Store) Update(e Env) error {
+	if e.Zone == "" {
+		return fmt.Errorf("env zone must not be empty")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Persist per-zone state so concurrent updates from different zones no
+	// longer clobber one another. Each zone keeps its own latest sample, while
+	// s.current tracks the most recently ingested sample overall.
+	s.zones[e.Zone] = e
+	s.live[e.Zone] = e
 	s.current = e
 	return nil
 }

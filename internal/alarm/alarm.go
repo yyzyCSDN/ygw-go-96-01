@@ -69,8 +69,16 @@ func NewManager(store ZoneState, power PowerController, rec Recorder) *Manager {
 }
 
 func (m *Manager) Evaluate(ctx context.Context, e env.Env) error {
+	// Evaluate the zone that was reported, not a shared "latest" snapshot.
+	// Concurrent reporters for different zones each pass their own env; the
+	// previous Latest() read raced on a single shared field and made every
+	// goroutine act on whichever zone wrote last, dropping or misrouting
+	// actions such as a zone's fan power-off linkage.
 	m.mu.Lock()
-	e = m.store.Latest()
+	if e.Zone == "" {
+		m.mu.Unlock()
+		return fmt.Errorf("env zone must not be empty")
+	}
 	if e.Seq > 0 && e.Seq <= m.seq[e.Zone] {
 		m.mu.Unlock()
 		return nil

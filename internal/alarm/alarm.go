@@ -45,7 +45,6 @@ type Manager struct {
 	rec         Recorder
 	mu          sync.Mutex
 	states      map[string]State
-	cached      map[string]env.Env
 	seq         map[string]uint64
 	active      map[string]bool
 	confirmed   map[string]bool
@@ -59,7 +58,6 @@ func NewManager(store ZoneState, power PowerController, rec Recorder) *Manager {
 		power:       power,
 		rec:         rec,
 		states:      make(map[string]State),
-		cached:      make(map[string]env.Env),
 		seq:         make(map[string]uint64),
 		active:      make(map[string]bool),
 		confirmed:   make(map[string]bool),
@@ -77,14 +75,10 @@ func (m *Manager) Evaluate(ctx context.Context, e env.Env) error {
 	if e.Seq > 0 {
 		m.seq[e.Zone] = e.Seq
 	}
-	if old, ok := m.cached[e.Zone]; ok {
-		e = old
-	}
 	state := m.states[e.Zone]
 	if state == "" {
 		state = Normal
 	}
-	m.cached[e.Zone] = e
 	if !env.ThresholdHit(e) {
 		if state != Normal {
 			if m.active[e.Zone] {

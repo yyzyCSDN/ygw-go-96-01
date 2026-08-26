@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>变电站辅助监控控制台</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;background:#f4f6f8;color:#222}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px}
+#status{font-size:13px;color:#666}
+table{border-collapse:collapse;width:100%;background:#fff;margin-top:12px}
+th,td{border:1px solid #d9dee5;padding:8px 10px;font-size:14px;text-align:left}
+th{background:#eef2f6}
+.alert{color:#c0392b;font-weight:600}
+.ok{color:#1e8449}
+button{margin-top:12px;padding:8px 14px;font-size:14px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1>无人值守变电站辅助监控系统</h1>
+  <div id="status">连接中</div>
+</header>
+<h2>环境遥测</h2>
+<table id="env"><thead><tr><th>分区</th><th>房间</th><th>温度</th><th>湿度</th><th>水浸</th><th>烟感</th><th>状态</th></tr></thead><tbody></tbody></table>
+<h2>告警</h2>
+<table id="alarm"><thead><tr><th>分区</th><th>房间</th><th>告警状态</th><th>断电</th></tr></thead><tbody></tbody></table>
+<h2>门禁</h2>
+<table id="door"><thead><tr><th>门</th><th>分区</th><th>状态</th><th>手动</th></tr></thead><tbody></tbody></table>
+<h2>视频联动</h2>
+<table id="video"><thead><tr><th>分区</th><th>摄像头</th><th>联动状态</th></tr></thead><tbody></tbody></table>
+<h2>消防电源</h2>
+<table id="fire"><thead><tr><th>分区</th><th>供电</th><th>故障</th></tr></thead><tbody></tbody></table>
+<button onclick="refresh()">刷新</button>
+<script>
+async function refresh(){
+  const res = await fetch('/api/v1/console');
+  const data = await res.json();
+  const envBody = document.querySelector('#env tbody');
+  envBody.innerHTML = data.zones.map(z => `<tr><td>${z.zone}</td><td>${z.room}</td><td>${z.temp.toFixed(1)}</td><td>${z.humidity.toFixed(1)}</td><td>${z.flood?'是':'否'}</td><td>${z.smoke?'是':'否'}</td><td>${z.state}</td></tr>`).join('');
+  const alarmBody = document.querySelector('#alarm tbody');
+  alarmBody.innerHTML = data.alarms.map(a => `<tr><td>${a.zone}</td><td>${a.room}</td><td class="${a.state==='alerted'||a.state==='confirmed'?'alert':'ok'}">${a.state}</td><td>${a.poweroff?'已断电':'带电'}</td></tr>`).join('');
+  const doorBody = document.querySelector('#door tbody');
+  doorBody.innerHTML = data.doors.map(d => `<tr><td>${d.id}</td><td>${d.zone}</td><td>${d.state}</td><td>${d.manual?'是':'否'}</td></tr>`).join('');
+  const videoBody = document.querySelector('#video tbody');
+  videoBody.innerHTML = data.cameras.map(c => `<tr><td>${c.zone}</td><td>${c.camera}</td><td>${c.state}</td></tr>`).join('');
+  const fireBody = document.querySelector('#fire tbody');
+  fireBody.innerHTML = data.power.map(p => `<tr><td>${p.zone}</td><td>${p.powered?'供电':'已断'}</td><td>${p.fault?'是':'否'}</td></tr>`).join('');
+  document.getElementById('status').textContent = '已刷新';
+}
+const es = new EventSource('/ws/console');
+es.onmessage = () => refresh();
+refresh();
+</script>
+</body>
+</html>

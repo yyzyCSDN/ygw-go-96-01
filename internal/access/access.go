@@ -153,7 +153,8 @@ func (l *Latch) RunAuto() ([]string, error) {
 	l.mu.Lock()
 	var targets []*Door
 	for _, d := range l.doors {
-		if d.State == env.DoorOpen {
+		// 就地手动开门生效期间，自动门禁让位，不再对其实施自动关门。
+		if d.State == env.DoorOpen && !d.Manual {
 			targets = append(targets, d)
 		}
 	}

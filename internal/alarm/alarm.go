@@ -85,16 +85,14 @@ func (m *Manager) Evaluate(ctx context.Context, e env.Env) error {
 	if !env.ThresholdHit(e) {
 		if state != Normal {
 			if m.active[e.Zone] {
-				m.active[e.Zone] = false
+				// Fire linkage is latched: a clearing sample must not auto
+				// restore power or flip state. A flapping smoke detector
+				// would otherwise re-energize and re-cut the same circuit on
+				// every cycle, repeatedly issuing power commands and
+				// chattering the device. The same alarm links exactly once;
+				// only an explicit Restore clears a fire linkage.
 				m.mu.Unlock()
-				if err := m.power.PowerReset(ctx, e.Zone); err != nil {
-					m.mu.Lock()
-					m.active[e.Zone] = true
-					m.mu.Unlock()
-					return fmt.Errorf("power reset failed: %w", err)
-				}
-				m.mu.Lock()
-				_ = m.store.SetState(e.Zone, env.StateNormal)
+				return nil
 			}
 			m.states[e.Zone] = Normal
 			if m.rec != nil {
@@ -111,6 +109,15 @@ func (m *Manager) Evaluate(ctx context.Context, e env.Env) error {
 		}
 	}
 	if e.Smoke {
+		// Fire linkage latches on the first smoke hit. A subsequent smoke
+		// sample for a zone whose circuit is already cut must not re-issue
+		// PowerOff or append a second alarm.poweroff record — that is how a
+		// flapping detector caused repeated power commands and device
+		// chatter. The alarm links exactly once until Restore clears it.
+		if m.active[e.Zone] {
+			m.mu.Unlock()
+			return nil
+		}
 		m.active[e.Zone] = true
 		m.mu.Unlock()
 		if err := m.power.PowerOff(ctx, e.Zone); err != nil {
